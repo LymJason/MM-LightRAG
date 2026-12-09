@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MM-LightRAG 四组消融对比与多模态知识图谱核验看板</title>
+  <link rel="stylesheet" href="./assets/vis-network.css" />
+  <script src="./assets/vis-network.min.js"></script>
+  <style>
+    :root {
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --border: #E2E8F0;
+      --text: #0F172A;
+      --muted: #64748B;
+      --blue: #2563EB;
+      --green: #059669;
+      --amber: #D97706;
+      --red: #FF3B30;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.5;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 26px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand-title { font-size: 19px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .brand-badge { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: #EFF6FF; color: var(--blue); border: 1px solid #BFDBFE; }
+    .brand-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+    /* 四组架构切换条 */
+    .stage-switcher {
+      margin: 14px 26px 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .stage-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .stage-btn {
+      border: 1px solid var(--border);
+      background: #F8FAFC;
+      color: #334155;
+      padding: 7px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .stage-btn:hover { background: #EFF6FF; border-color: #93C5FD; }
+    .stage-btn.active { background: #0F172A; color: #FFFFFF; border-color: #0F172A; box-shadow: 0 2px 6px rgba(15,23,42,0.18); }
+    .stage-note { font-size: 12.5px; color: #475569; }
+
+    .controls { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn:hover { background: #F1F5F9; }
+    .btn.active { background: var(--blue); color: #FFFFFF; border-color: var(--blue); }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(180px, 1fr));
+      gap: 12px;
+      padding: 12px 26px 0;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .kpi-val { font-size: 22px; font-weight: 700; margin: 2px 0; }
+    .kpi-desc { font-size: 11.5px; color: var(--muted); }
+
+    /* 四组消融对比全景板块 */
+    .ablation-section {
+      padding: 14px 26px 0;
+    }
+    .ablation-grid {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .sec-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0 0 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .sec-title span { font-size: 12px; font-weight: 400; color: var(--muted); }
+    .ablation-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .ablation-table th, .ablation-table td {
+      padding: 8px 8px;
+      border-bottom: 1px solid #F1F5F9;
+      text-align: left;
+      vertical-align: middle;
+    }
+    .ablation-table th {
+      background: #F8FAFC;
+      color: #475569;
+      font-weight: 600;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .ablation-table tr:hover td { background: #F8FAFC; }
+    .ablation-table tr.row-highlight td { background: #FEF2F2; }
+    .ablation-table tr.row-selected td { outline: none; background: #EFF6FF; }
+    .tbl-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .num-main { font-weight: 600; }
+    .num-bold { font-weight: 700; white-space: nowrap; }
+    .mini-bar { width: 72px; height: 5px; background: #E2E8F0; border-radius: 99px; overflow: hidden; margin-top: 3px; }
+    .mini-bar span { display: block; height: 100%; border-radius: 99px; }
+    .ablation-chart-box {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      border-left: 1px solid var(--border);
+      padding-left: 14px;
+    }
+    .ablation-img {
+      width: 100%;
+      max-height: 280px;
+      object-fit: contain;
+      border-radius: 8px;
+      cursor: zoom-in;
+      border: 1px solid #F1F5F9;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 450px;
+      gap: 16px;
+      padding: 14px 26px;
+    }
+    .graph-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+      display: flex;
+      flex-direction: column;
+    }
+    .legend-bar {
+      padding: 10px 16px;
+      background: #F8FAFC;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .legend-items { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; color: #334155; font-weight: 500; }
+    .swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; border: 1.5px solid; }
+    .dash-sample { width: 22px; height: 0; border-top: 3px dashed var(--red); display: inline-block; }
+
+    #mm-graph {
+      width: 100%;
+      height: 600px;
+      background-color: #FFFFFF;
+      background-image: radial-gradient(#E2E8F0 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    .inspector-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      height: 642px;
+      overflow-y: auto;
+    }
+    .ins-badge { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; color: #FFFFFF; width: fit-content; }
+    .ins-title { font-size: 15.5px; font-weight: 700; margin: 0; }
+    .evidence-block { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #FFFFFF; }
+    .eb-head { padding: 6px 12px; font-size: 12px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+    .eb-text-head { background: #EFF6FF; color: #1E3A8A; border-bottom: 1px solid #DBEAFE; }
+    .eb-chart-head { background: #ECFDF5; color: #065F46; border-bottom: 1px solid #D1FAE5; }
+    .eb-body { padding: 9px 12px; font-size: 12.5px; color: #1E293B; line-height: 1.6; }
+    .chart-img-wrap { padding: 6px; text-align: center; }
+    .chart-img-wrap img { width: 100%; max-height: 220px; object-fit: contain; border-radius: 6px; cursor: zoom-in; border: 1px solid #F1F5F9; }
+    .zoom-hint { font-size: 11px; color: var(--muted); font-weight: 400; }
+    .verdict-box { border-radius: 10px; padding: 9px 12px; font-size: 12.5px; line-height: 1.5; }
+    .verdict-conflict { background: #FEF2F2; border: 1px solid #FECACA; color: #7F1D1D; }
+    .verdict-ok { background: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46; }
+    .triplet-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; background: #F1F5F9; padding: 6px 9px; border-radius: 6px; word-break: break-all; }
+    .kv-list { display: flex; flex-direction: column; gap: 5px; }
+    .kv-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding-bottom: 4px; border-bottom: 1px dashed var(--border); }
+    .kv-k { color: var(--muted); white-space: nowrap; }
+    .kv-v { color: var(--text); font-weight: 500; text-align: right; word-break: break-word; }
+
+    .bottom-section { padding: 0 26px 26px; }
+    .cards-grid { display: grid; grid-template-columns: repeat(2, minmax(340px, 1fr)); gap: 12px; }
+    .conflict-card {
+      background: var(--surface);
+      border: 1px solid #FECACA;
+      border-left: 4px solid var(--red);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .conflict-card:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(255, 59, 48, 0.10); }
+    .cc-left { flex: 1; min-width: 0; }
+    .cc-thumb { width: 132px; height: 82px; object-fit: contain; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 6px; flex-shrink: 0; }
+    .cc-top { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12.5px; }
+    .cc-fig { background: #FEF2F2; color: #DC2626; font-weight: 700; padding: 1px 7px; border-radius: 5px; font-size: 11.5px; }
+    .cc-entity { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cc-score { font-size: 11.5px; color: #DC2626; font-weight: 600; }
+    .cc-compare { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+    .cc-col { flex: 1; padding: 6px 8px; border-radius: 7px; }
+    .cc-text { background: #EFF6FF; color: #1E3A8A; }
+    .cc-chart { background: #ECFDF5; color: #065F46; }
+    .cc-tag { display: block; font-size: 10.5px; font-weight: 700; opacity: 0.85; }
+    .cc-vs { font-weight: 800; color: var(--red); font-size: 11px; }
+
+    .lightbox { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.82); z-index: 9999; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out; }
+    .lightbox.open { display: flex; }
+    .lightbox-inner { background: #FFFFFF; border-radius: 14px; padding: 16px; max-width: 920px; width: 92%; box-shadow: 0 20px 50px rgba(0,0,0,0.35); text-align: center; }
+    .lightbox-inner img { width: 100%; max-height: 78vh; object-fit: contain; }
+    .lightbox-cap { margin-top: 8px; font-size: 13.5px; font-weight: 600; color: #0F172A; }
+
+    @media (max-width: 1180px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .ablation-grid { grid-template-columns: 1fr; }
+      .ablation-chart-box { border-left: none; border-top: 1px solid var(--border); padding-left: 0; padding-top: 12px; }
+      .main-grid { grid-template-columns: 1fr; }
+      .inspector-card { height: auto; }
+      .cards-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <div class="brand-title">
+        MM-LightRAG 四组消融对比与多模态知识图谱核验看板
+        <span class="brand-badge">Baseline vs 三阶段演进 · 原文原图可查</span>
+      </div>
+      <div class="brand-sub">支持一键切换四组消融架构，直观对比纯文本基线与每项 NLP 创新模块带来的图谱结构及性能跃升</div>
+    </div>
+    <div class="controls">
+      <button class="btn active" id="btn-all" onclick="filterGraph('all')">全部案例</button>
+      <button class="btn" id="btn-conflict" onclick="filterGraph('conflict')">仅看图文冲突</button>
+      <button class="btn" id="btn-consistent" onclick="filterGraph('consistent')">仅看图文一致</button>
+      <button class="btn" onclick="resetView()">重置视角</button>
+    </div>
+  </header>
+
+  <!-- 四组架构一键切换条 -->
+  <section class="stage-switcher">
+    <div class="stage-tabs">
+      <button class="stage-btn" id="stage-0" onclick="setArchStage(0)">① Baseline (Naive多模态)</button>
+      <button class="stage-btn" id="stage-1" onclick="setArchStage(1)">② + 图表三元组蒸馏</button>
+      <button class="stage-btn" id="stage-2" onclick="setArchStage(2)">③ + 熵剪枝与快慢路由</button>
+      <button class="stage-btn active" id="stage-3" onclick="setArchStage(3)">④ MM-LightRAG 完整版</button>
+    </div>
+    <div class="stage-note" id="stage-desc"></div>
+  </section>
+
+  <!-- 动态联动 KPI 卡片 -->
+  <section class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">当前配置累计 Token 消耗</div>
+      <div class="kpi-val" id="kpi-tokens" style="color:#2563EB">-</div>
+      <div class="kpi-desc" id="kpi-saving">对比纯文本基线节省率</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">大模型慢通道调用率</div>
+      <div class="kpi-val" id="kpi-slow" style="color:#D97706">-</div>
+      <div class="kpi-desc" id="kpi-lat">平均响应延迟</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">跨模态 QA 准确率</div>
+      <div class="kpi-val" id="kpi-acc" style="color:#059669">-</div>
+      <div class="kpi-desc" id="kpi-recall">检索 Recall@5</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">NLI 图文冲突检出 F1</div>
+      <div class="kpi-val" id="kpi-f1" style="color:#FF3B30">-</div>
+      <div class="kpi-desc" id="kpi-cedges">图谱红色冲突边数</div>
+    </div>
+  </section>
+
+  <!-- 四组消融对比全景表 + 柱状图 -->
+  <section class="ablation-section">
+    <div class="ablation-grid">
+      <div>
+        <div class="sec-title">
+          📊 四组消融实验核心指标同屏对比（点击任意行可切换下方图谱架构视图）
+          <span>数据来源：results/ablation_metrics.csv</span>
+        </div>
+        <table class="ablation-table" id="ablation-table">
+          <thead>
+            <tr>
+              <th>实验配置</th>
+              <th>累计 Token</th>
+              <th>Token 节省</th>
+              <th>慢通道率</th>
+              <th>平均延迟</th>
+              <th>QA 准确率</th>
+              <th>Recall@5</th>
+              <th>冲突 F1</th>
+              <th>红线边</th>
+            </tr>
+          </thead>
+          <tbody>
+            
+        <tr class="" onclick="setArchStage(0)" style="cursor:pointer" title="点击切换上方图谱到该配置视图">
+          <td><b>① Baseline（Naive 多模态 LightRAG）</b><div class="tbl-sub">直接塞入原始图表全量数据由大模型隐式推理，视觉 Token 消耗高、实体未对齐、无显式冲突建边。</div></td>
+          <td>
+            <div class="num-main">228,907</div>
+            <div class="mini-bar"><span style="width:100%;background:#3B82F6"></span></div>
+          </td>
+          <td class="num-bold" style="color:#64748B">+0.00%</td>
+          <td>100.00%</td>
+          <td>3259.56 ms</td>
+          <td class="num-bold">75.00%</td>
+          <td>60.00%</td>
+          <td>
+            <div class="num-bold" style="color:#94A3B8">0.00%</div>
+            <div class="mini-bar"><span style="width:0%;background:#FF3B30"></span></div>
+          </td>
+          <td class="num-bold" style="color:#94A3B8">0 条</td>
+        </tr>
+        
+        <tr class="" onclick="setArchStage(1)" style="cursor:pointer" title="点击切换上方图谱到该配置视图">
+          <td><b>② + 图表三元组蒸馏（模块一）</b><div class="tbl-sub">将统计图蒸馏为紧凑三元组并完成跨模态实体共指对齐，大幅压缩视觉 Token。</div></td>
+          <td>
+            <div class="num-main">111,562</div>
+            <div class="mini-bar"><span style="width:49%;background:#3B82F6"></span></div>
+          </td>
+          <td class="num-bold" style="color:#059669">+51.26%</td>
+          <td>100.00%</td>
+          <td>4961.08 ms</td>
+          <td class="num-bold">98.75%</td>
+          <td>100.00%</td>
+          <td>
+            <div class="num-bold" style="color:#FF3B30">91.89%</div>
+            <div class="mini-bar"><span style="width:92%;background:#FF3B30"></span></div>
+          </td>
+          <td class="num-bold" style="color:#94A3B8">0 条</td>
+        </tr>
+        
+        <tr class="" onclick="setArchStage(2)" style="cursor:pointer" title="点击切换上方图谱到该配置视图">
+          <td><b>③ + 熵剪枝与快慢路由（模块一+二）</b><div class="tbl-sub">单跳数值查询走近零开销快通道，慢通道用信息熵剔除噪声边，Token 与延迟大幅下降。</div></td>
+          <td>
+            <div class="num-main">53,496</div>
+            <div class="mini-bar"><span style="width:23%;background:#059669"></span></div>
+          </td>
+          <td class="num-bold" style="color:#059669">+76.63%</td>
+          <td>58.75%</td>
+          <td>3150.29 ms</td>
+          <td class="num-bold">100.00%</td>
+          <td>100.00%</td>
+          <td>
+            <div class="num-bold" style="color:#FF3B30">94.74%</div>
+            <div class="mini-bar"><span style="width:95%;background:#FF3B30"></span></div>
+          </td>
+          <td class="num-bold" style="color:#94A3B8">0 条</td>
+        </tr>
+        
+        <tr class="row-highlight" onclick="setArchStage(3)" style="cursor:pointer" title="点击切换上方图谱到该配置视图">
+          <td><b>④ MM-LightRAG 完整版（全模块）</b><div class="tbl-sub">叠加 NLI 图文冲突判别器，自动生成红色虚线冲突边与“正文 vs 图表”双视角溯源。</div></td>
+          <td>
+            <div class="num-main">66,258</div>
+            <div class="mini-bar"><span style="width:29%;background:#059669"></span></div>
+          </td>
+          <td class="num-bold" style="color:#059669">+71.05%</td>
+          <td>58.75%</td>
+          <td>3367.78 ms</td>
+          <td class="num-bold">100.00%</td>
+          <td>100.00%</td>
+          <td>
+            <div class="num-bold" style="color:#FF3B30">100.00%</div>
+            <div class="mini-bar"><span style="width:100%;background:#FF3B30"></span></div>
+          </td>
+          <td class="num-bold" style="color:#FF3B30">20 条</td>
+        </tr>
+        
+          </tbody>
+        </table>
+      </div>
+      <div class="ablation-chart-box">
+        <div class="sec-title" style="width:100%">
+          📈 四维消融柱状图
+          <span>点击图片放大</span>
+        </div>
+        <img class="ablation-img" src="./assets/ablation_charts.png" alt="四组消融对比图" onclick="openLightbox('./assets/ablation_charts.png', '四组消融实验指标对比柱状图')" />
+      </div>
+    </div>
+  </section>
+
+  <!-- 主体交互图谱 + 右侧原文原图核验 -->
+  <main class="main-grid">
+    <section class="graph-card">
+      <div class="legend-bar">
+        <div class="legend-items">
+          <span class="legend-item"><span class="swatch" style="background:#FEF3C7;border-color:#D97706"></span>跨模态对齐实体</span>
+          <span class="legend-item"><span class="swatch" style="background:#EFF6FF;border-color:#2563EB"></span>正文说法节点</span>
+          <span class="legend-item"><span class="swatch" style="background:#ECFDF5;border-color:#059669"></span>图表实测节点</span>
+          <span class="legend-item"><span class="dash-sample"></span><b style="color:#DC2626">红色虚线：NLI 图文冲突</b></span>
+        </div>
+        <span style="font-size:11.5px;color:#64748B">点击任意节点/红线，右侧实时核验原文与原图</span>
+      </div>
+      <div id="mm-graph"></div>
+    </section>
+
+    <aside class="inspector-card" id="inspector"></aside>
+  </main>
+
+  <section class="bottom-section">
+    <div class="sec-title">
+      ⚠️ 典型图文冲突案例速览（附真实统计图缩略图 · 点击自动定位高亮）
+      <span>点击卡片自动切至完整版视图并聚焦</span>
+    </div>
+    <div class="cards-grid">
+      
+        <div class="conflict-card" onclick="focusConflict('ent_conflict_001', 'e_conflict_conflict_001')">
+          <div class="cc-left">
+            <div class="cc-top">
+              <span class="cc-fig">Fig.C1</span>
+              <span class="cc-entity">所提模型 ⇄ Ours-v2 · 推理准确率</span>
+              <span class="cc-score">置信度 0.99</span>
+            </div>
+            <div class="cc-compare">
+              <div class="cc-col cc-text"><span class="cc-tag">📄 正文说法</span>正文宣称上升 +35.0%</div>
+              <div class="cc-vs">VS</div>
+              <div class="cc-col cc-chart"><span class="cc-tag">📊 原图实测</span>原图实测下降 12.0% (82.0% → 72.2%)</div>
+            </div>
+          </div>
+          <img class="cc-thumb" src="./assets/charts/conflict_001_Fig_C1.png" alt="Fig.C1" title="点击定位并查看原图" />
+        </div>
+        
+        <div class="conflict-card" onclick="focusConflict('ent_conflict_003', 'e_conflict_conflict_003')">
+          <div class="cc-left">
+            <div class="cc-top">
+              <span class="cc-fig">Fig.C3</span>
+              <span class="cc-entity">多模态编码器 ⇄ MM-Enc · 召回率 Recall@5</span>
+              <span class="cc-score">置信度 0.99</span>
+            </div>
+            <div class="cc-compare">
+              <div class="cc-col cc-text"><span class="cc-tag">📄 正文说法</span>正文宣称上升 +24.5%</div>
+              <div class="cc-vs">VS</div>
+              <div class="cc-col cc-chart"><span class="cc-tag">📊 原图实测</span>原图实测下降 15.0% (88.0% → 74.8%)</div>
+            </div>
+          </div>
+          <img class="cc-thumb" src="./assets/charts/conflict_003_Fig_C3.png" alt="Fig.C3" title="点击定位并查看原图" />
+        </div>
+        
+        <div class="conflict-card" onclick="focusConflict('ent_conflict_005', 'e_conflict_conflict_005')">
+          <div class="cc-left">
+            <div class="cc-top">
+              <span class="cc-fig">Fig.C5</span>
+              <span class="cc-entity">轻量化视觉分支 ⇄ Vis-Lite · 能耗效率</span>
+              <span class="cc-score">置信度 0.99</span>
+            </div>
+            <div class="cc-compare">
+              <div class="cc-col cc-text"><span class="cc-tag">📄 正文说法</span>正文宣称上升 +31.0%</div>
+              <div class="cc-vs">VS</div>
+              <div class="cc-col cc-chart"><span class="cc-tag">📊 原图实测</span>原图实测下降 20.0% (65.0% → 52.0%)</div>
+            </div>
+          </div>
+          <img class="cc-thumb" src="./assets/charts/conflict_005_Fig_C5.png" alt="Fig.C5" title="点击定位并查看原图" />
+        </div>
+        
+        <div class="conflict-card" onclick="focusConflict('ent_conflict_007', 'e_conflict_conflict_007')">
+          <div class="cc-left">
+            <div class="cc-top">
+              <span class="cc-fig">Fig.C7</span>
+              <span class="cc-entity">自适应剪枝模块 ⇄ Ent-Prune · Token 压缩率</span>
+              <span class="cc-score">置信度 0.99</span>
+            </div>
+            <div class="cc-compare">
+              <div class="cc-col cc-text"><span class="cc-tag">📄 正文说法</span>正文宣称上升 +33.0%</div>
+              <div class="cc-vs">VS</div>
+              <div class="cc-col cc-chart"><span class="cc-tag">📊 原图实测</span>原图实测下降 20.0% (70.0% → 56.0%)</div>
+            </div>
+          </div>
+          <img class="cc-thumb" src="./assets/charts/conflict_007_Fig_C7.png" alt="Fig.C7" title="点击定位并查看原图" />
+        </div>
+        
+    </div>
+  </section>
+
+  <div class="lightbox" id="lightbox" onclick="closeLightbox()">
+    <div class="lightbox-inner" onclick="event.stopPropagation()">
+      <img id="lb-img" src="" alt="原图预览" />
+      <div class="lightbox-cap" id="lb-cap"></div>
+    </div>
+  </div>
+
+  <script>
+    const ALL_NODES = [{"id": "ent_conflict_001", "label": "🔗 对齐实体\n所提模型 ⇄ Ours-v2", "baselineLabel": "📝 纯文本实体\n所提模型（未对齐图例）", "x": 0, "y": 0, "group": "conflict", "minStage": 0, "shape": "box", "margin": 10, "color": {"background": "#FEF3C7", "border": "#D97706", "highlight": {"background": "#FDE68A", "border": "#B45309"}}, "baselineColor": {"background": "#F1F5F9", "border": "#64748B", "highlight": {"background": "#E2E8F0", "border": "#475569"}}, "font": {"color": "#78350F", "size": 13, "face": "PingFang SC, Microsoft YaHei, sans-serif", "bold": true}, "borderWidth": 2.2, "shadow": {"enabled": true, "color": "rgba(217,119,6,0.16)", "size": 8, "x": 0, "y": 3}}, {"id": "text_conflict_001", "label": "📄 正文说法\n声称 推理准确率 上升 +35.0%", "x": -145, "y": 125, "group": "conflict", "minStage": 0, "shape": "box", "margin": 9, "color": {"background": "#EFF6FF", "border": "#2563EB", "highlight": {"background": "#DBEAFE", "border": "#1D4ED8"}}, "font": {"color": "#1E3A8A", "size": 12, "face": "PingFang SC, Microsoft YaHei, sans-serif"}, "borderWidth": 2, "shadow": {"enabled": true, "color": "rgba(37,99,235,0.14)", "size": 6, "x": 0, "y": 2}}, {"id": "chart_conflict_001", "label": "📊 图表实测 (Fig.C1)\n2023:82.0% → 2024:72.2%\n实际下降 12.0%", "entropyLabel": "📊 图表实测 (Fig.C1)\n2023:82.0% → 2024:72.2%\n实际下降 12.0%", "x": 145, "y": 125, "group": "conflict", "minStage": 1, "shape": "box", "margin": 9, "color": {"background": "#ECFDF5", "border": "#059669", "highlight": {"background": "#D1FAE5", "border": "#047857"}}, "font": {"color": "#065F46", "size": 12, "face": "PingFang SC, Microsoft YaHei, sans-serif"}, "borderWidth": 2, "shadow": {"enabled": true, "color": "rgba(5,150,105,0.14)", "size": 6, "x": 0, "y": 2}}, {"id": "ent_conflict_003", "label": "🔗 对齐实体\n多模态编码器 ⇄ MM-Enc", "baselineLabel": "📝 纯文本实体\n多模态编码器（未对齐图例）", "x": 440, "y": 0, "group": "conflict", "minStage": 0, "shape": "box", "margin": 10, "color": {"background": "#FEF3C7", "border": "#D97706", "highlight": {"background": "#FDE68A", "border": "#B45309"}}, "baselineColor": {"background": "#F1F5F9", "border": "#64748B", "highlight": {"background": "#E2E8F0", "border": "#475569"}}, "font": {"color": "#78350F", "size": 13, "face": "PingFang SC, Microsoft YaHei, sans-serif", "bold": true}, "borderWidth": 2.2, "shadow": {"enabled": true, "color": "rgba(217,119,6,0.16)", "size": 8, "x": 0, "y": 3}}, {"id": "text_conflict_003", "label": "📄 正文说法\n声称 召回率 Recall@5 上升 +24.5%", "x": 295, "y": 125, "group": "conflict", "minStage": 0, "shape": "box", "margin": 9, "color": {"background": "#EFF6FF", "border": "#2563EB", "highlight": {"background": "#DBEAFE", "border": "#1D4ED8"}}, "font": {"color": "#1E3A8A", "size": 12, "face": "PingFang SC, Microsoft YaHei, sans-serif"}, "borderWidth": 2, "shadow": {"enabled": true, "color": "rgba(37,99,235,0.14)", "size": 6, "x": 0, "y": 2}}, {"id": "chart_conflict_003", "label": "📊 图表实测 (Fig.C3)\n2022:88.0% → 2024:74.8%\n实际下降 15.0%", "entropyLabel": "📊 图表实测 (Fig.C3)\n2022:88.0% → 2024:74.8%\n实际下降 15.0%", "x": 585, "y": 125, "group": "conflict", "minStage": 1, "shape": "box", "margin": 9, "color": {"background": "#ECFDF5", "border": "#059669", "highlight": {"background": "#D1FAE5", "border": "#047857"}}, "font": {"color": "#065F46", "size": 12, "face": "PingFang SC, Microsoft YaHei, sans-serif"}, "borderWidth": 2, "shadow": {"enabled": true, "color": "rgba(5,150,105,0.14)", "size": 6, "x": 0, "y": 2}}, {"id": "ent_conflict_005", "label": "🔗 对齐实体\n轻量化视觉分支 ⇄ Vis-Lite", "baselineLabel": "📝 纯文本实体\n轻量化视觉分支（未对齐图例）", "x": 880, "y": 0, "group": "conflict", "minStage": 0, "shape": "box", "margin": 10, "color": {"background": "#FEF3C7", "border": "#D97706", "highlight": {"background": "#FDE68A", "border": "#B45309"}}, "baselineColor": {"background": "#F1F5F9", "border": "#64748B", "highlight": {"background": "#E2E8F0", "border": "#475569"}}, "font": {"color": "#78350F", "size": 13, "face": "PingFang SC, Microsoft YaHei, sans-serif", "bold": true}, "borderWidth": 2.2, "shadow": {"enabled": true, "color": "rgba(217,119,6,0.16)", "size": 8, "x": 0, "y": 3}}, {"id": "text_conflict_005", "label": "📄 正文说法\n声称 能耗效率 上升 +31.0%", "x": 735, "y": 125, "group": "conflict", "minStage": 0, "shape": "box", "margin": 9, "color": {"background": "#EFF6FF", "border": "#2563EB", "highlight": {"background": "#DBEAFE", "border": "#1D4ED8"}}, "font": {"color": "#1E3A8A", "size": 12, "face": "PingFang SC, Microsoft YaHei, sans-serif"}, "borderWidth": 2, "shadow": {"enabled": true, "color": "rgba(37,99,235,0.14)", "size": 6, "x": 0, "y": 2}}, {"id": "chart_conflict_005", "label": "📊 图表实测 (Fig.C5)\nv1:65.0% → v2:52.0%\n实际下降 20.0%", "entropyLabel": "📊 图表实测 (Fig.C5)\nv1:65.0% → v2:52.0%\n实际下降 20.0%", "x": 1025, "y": 125, "group": "conflict", "minStage": 1, "shape": "box", "margin": 9, "color": {"background": "#ECFDF5", "border": "#059669", "highlight": {"background": "#D1FAE5", "border": "#047857"}}, "font": {"color": "#065F46", "size": 12, "face": "PingFang SC, Microsoft YaHei, sans-serif"}, "borderWidth": 2, "shadow": {"enabled": true, "color": "rgba(5,150,105,0.14)", "size": 6, "x": 0, "y": 2}}, {"id": "ent_conflict_007", "label": "🔗 对齐实体\n自适应剪枝模块 ⇄ Ent-Prune", "baselineLabel": "📝 纯文本实体\n自适应剪枝模块（未对齐图例）", "x": 0, "y": 310, "group": "conflict", "minStage": 0, "shape": "box", "margin": 10, "color": {"background": "#FEF3C7", "border": "#D97706", "highlight": {"background": "#FDE68A", "border": "#B45309"}}, "baselineColor": {"background": "#F1F5F9", "border": "#64748B", "highlight": {"background": "#E2E8F0", "border": "#475569"}}, "font": {"color": "#78350F", "size": 13, "face": "PingFang SC, Microsoft YaHei, sans-serif", "bold": true}, "borderWidth": 2.2, "shadow": {"enabled": true, "color": "rgba(217,119,6,0.16)", "size": 8, "x": 0, "y": 3}}, {"id": "text_conflict_007", "label": "📄 正文说法\n声称 Token 压缩率 上升 +33.0%", "x": -145, "y": 435, "group": "conflict", "minStage": 0, "shape": "box", "margin": 9, "color": {"background": "#EFF6FF", "border": "#2563EB", "highlight": {"background": "#DBEAFE", "border": "#1D4ED8"}}, "font": {"color": "#1E3A8A", "size": 12, "face": "PingFang SC, Microsoft YaHei, sans-serif"}, "borderWidth": 2, "shadow": {"enabled": true, "color": "rgba(37,99,235,0.14)", "size": 6, "x": 0, "y": 2}}, {"id": "chart_conflict_007", "label": "📊 图表实测 (Fig.C7)\nS1:70.0% → S4:56.0%\n实际下降 20.0%", "entropyLabel": "📊 图表实测 (Fig.C7)\nS1:70.0% → S4:56.0%\n实际下降 20.0%", "x": 145, "y": 435, "group": "conflict", "minStage": 1, "shape": "box", "margin": 9, "color": {"background": "#ECFDF5", "border": "#059669", "highlight": {"background": "#D1FAE5", "border": "#047857"}}, "font": {"color": "#065F46", "size": 12, "face": "PingFang SC, Microsoft YaHei, sans-serif"}, "borderWidth": 2, "shadow": {"enabled": true, "color": "rgba(5,150,105,0.14)", "size": 6, "x": 0, "y": 2}}, {"id": "ent_chartqa_001", "label": "🔗 对齐实体\n所提模型 ⇄ Ours-v2", "baselineLabel": "📝 纯文本实体\n所提模型（未对齐图例）", "x": 440, "y": 310, "group": "consistent", "minStage": 0, "shape": "box", "margin": 10, "color": {"background": "#FEF3C7", "border": "#D97706", "highlight": {"background": "#FDE68A", "border": "#B45309"}}, "baselineColor": {"background": "#F1F5F9", "border": "#64748B", "highlight": {"background": "#E2E8F0", "border": "#475569"}}, "font": {"color": "#78350F", "size": 13, "face": "PingFang SC, Microsoft YaHei, sans-serif", "bold": true}, "borderWidth": 2.2, "shadow": {"enabled": true, "color": "rgba(217,119,6,0.16)", "size": 8, "x": 0, "y": 3}}, {"id": "text_chartqa_001", "label": "📄 正文说法\nF1 Score 上升 3.7%", "x": 295, "y": 435, "group": "consistent", "minStage": 0, "shape": "box", "margin": 9, "color": {"background": "#EFF6FF", "border": "#2563EB", "highlight": {"background": "#DBEAFE", "border": "#1D4ED8"}}, "font": {"color": "#1E3A8A", "size": 12, "face": "PingFang SC, Microsoft YaHei, sans-serif"}, "borderWidth": 2, "shadow": {"enabled": true, "color": "rgba(37,99,235,0.14)", "size": 6, "x": 0, "y": 2}}, {"id": "chart_chartqa_001", "label": "📊 图表实测 (Fig.1)\n2021:73.5% → 2024:76.2%\n实际上升 3.7%", "entropyLabel": "📊 图表实测 (Fig.1)\n2021:73.5% → 2024:76.2%\n实际上升 3.7%\n⚡ 支持快通道直查", "x": 585, "y": 435, "group": "consistent", "minStage": 1, "shape": "box", "margin": 9, "color": {"background": "#ECFDF5", "border": "#059669", "highlight": {"background": "#D1FAE5", "border": "#047857"}}, "font": {"color": "#065F46", "size": 12, "face": "PingFang SC, Microsoft YaHei, sans-serif"}, "borderWidth": 2, "shadow": {"enabled": true, "color": "rgba(5,150,105,0.14)", "size": 6, "x": 0, "y": 2}}, {"id": "ent_chartqa_003", "label": "🔗 对齐实体\n轻量化检索引擎 ⇄ MM-RAG-Lite", "baselineLabel": "📝 纯文本实体\n轻量化检索引擎（未对齐图例）", "x": 880, "y": 310, "group": "consistent", "minStage": 0, "shape": "box", "margin": 10, "color": {"background": "#FEF3C7", "border": "#D97706", "highlight": {"background": "#FDE68A", "border": "#B45309"}}, "baselineColor": {"background": "#F1F5F9", "border": "#64748B", "highlight": {"background": "#E2E8F0", "border": "#475569"}}, "font": {"color": "#78350F", "size": 13, "face": "PingFang SC, Microsoft YaHei, sans-serif", "bold": true}, "borderWidth": 2.2, "shadow": {"enabled": true, "color": "rgba(217,119,6,0.16)", "size": 8, "x": 0, "y": 3}}, {"id": "text_chartqa_003", "label": "📄 正文说法\nP99 Latency 上升 12.2%", "x": 735, "y": 435, "group": "consistent", "minStage": 0, "shape": "box", "margin": 9, "color": {"background": "#EFF6FF", "border": "#2563EB", "highlight": {"background": "#DBEAFE", "border": "#1D4ED8"}}, "font": {"color": "#1E3A8A", "size": 12, "face": "PingFang SC, Microsoft YaHei, sans-serif"}, "borderWidth": 2, "shadow": {"enabled": true, "color": "rgba(37,99,235,0.14)", "size": 6, "x": 0, "y": 2}}, {"id": "chart_chartqa_003", "label": "📊 图表实测 (Fig.3)\nQ1:73.2ms → Q4:82.1ms\n实际上升 12.2%", "entropyLabel": "📊 图表实测 (Fig.3)\nQ1:73.2ms → Q4:82.1ms\n实际上升 12.2%\n⚡ 支持快通道直查", "x": 1025, "y": 435, "group": "consistent", "minStage": 1, "shape": "box", "margin": 9, "color": {"background": "#ECFDF5", "border": "#059669", "highlight": {"background": "#D1FAE5", "border": "#047857"}}, "font": {"color": "#065F46", "size": 12, "face": "PingFang SC, Microsoft YaHei, sans-serif"}, "borderWidth": 2, "shadow": {"enabled": true, "color": "rgba(5,150,105,0.14)", "size": 6, "x": 0, "y": 2}}];
+    const ALL_EDGES = [{"id": "e_txt_conflict_001", "from": "ent_conflict_001", "to": "text_conflict_001", "group": "conflict", "minStage": 0, "label": "正文提及", "color": {"color": "#93C5FD", "highlight": "#2563EB"}, "width": 2, "font": {"size": 11, "color": "#475569", "background": "#FFFFFF", "strokeWidth": 0}}, {"id": "e_cht_conflict_001", "from": "ent_conflict_001", "to": "chart_conflict_001", "group": "conflict", "minStage": 1, "label": "图表实测", "entropyLabel": "⚡ 熵剪枝保留核心边", "color": {"color": "#6EE7B7", "highlight": "#059669"}, "width": 2, "font": {"size": 11, "color": "#475569", "background": "#FFFFFF", "strokeWidth": 0}}, {"id": "e_conflict_conflict_001", "from": "text_conflict_001", "to": "chart_conflict_001", "group": "conflict", "minStage": 3, "label": "⚠️ 图文冲突", "color": {"color": "#FF3B30", "highlight": "#DC2626"}, "dashes": [8, 6], "width": 3.5, "font": {"size": 12, "color": "#DC2626", "bold": true, "background": "#FEF2F2", "strokeWidth": 0}}, {"id": "e_txt_conflict_003", "from": "ent_conflict_003", "to": "text_conflict_003", "group": "conflict", "minStage": 0, "label": "正文提及", "color": {"color": "#93C5FD", "highlight": "#2563EB"}, "width": 2, "font": {"size": 11, "color": "#475569", "background": "#FFFFFF", "strokeWidth": 0}}, {"id": "e_cht_conflict_003", "from": "ent_conflict_003", "to": "chart_conflict_003", "group": "conflict", "minStage": 1, "label": "图表实测", "entropyLabel": "⚡ 熵剪枝保留核心边", "color": {"color": "#6EE7B7", "highlight": "#059669"}, "width": 2, "font": {"size": 11, "color": "#475569", "background": "#FFFFFF", "strokeWidth": 0}}, {"id": "e_conflict_conflict_003", "from": "text_conflict_003", "to": "chart_conflict_003", "group": "conflict", "minStage": 3, "label": "⚠️ 图文冲突", "color": {"color": "#FF3B30", "highlight": "#DC2626"}, "dashes": [8, 6], "width": 3.5, "font": {"size": 12, "color": "#DC2626", "bold": true, "background": "#FEF2F2", "strokeWidth": 0}}, {"id": "e_txt_conflict_005", "from": "ent_conflict_005", "to": "text_conflict_005", "group": "conflict", "minStage": 0, "label": "正文提及", "color": {"color": "#93C5FD", "highlight": "#2563EB"}, "width": 2, "font": {"size": 11, "color": "#475569", "background": "#FFFFFF", "strokeWidth": 0}}, {"id": "e_cht_conflict_005", "from": "ent_conflict_005", "to": "chart_conflict_005", "group": "conflict", "minStage": 1, "label": "图表实测", "entropyLabel": "⚡ 熵剪枝保留核心边", "color": {"color": "#6EE7B7", "highlight": "#059669"}, "width": 2, "font": {"size": 11, "color": "#475569", "background": "#FFFFFF", "strokeWidth": 0}}, {"id": "e_conflict_conflict_005", "from": "text_conflict_005", "to": "chart_conflict_005", "group": "conflict", "minStage": 3, "label": "⚠️ 图文冲突", "color": {"color": "#FF3B30", "highlight": "#DC2626"}, "dashes": [8, 6], "width": 3.5, "font": {"size": 12, "color": "#DC2626", "bold": true, "background": "#FEF2F2", "strokeWidth": 0}}, {"id": "e_txt_conflict_007", "from": "ent_conflict_007", "to": "text_conflict_007", "group": "conflict", "minStage": 0, "label": "正文提及", "color": {"color": "#93C5FD", "highlight": "#2563EB"}, "width": 2, "font": {"size": 11, "color": "#475569", "background": "#FFFFFF", "strokeWidth": 0}}, {"id": "e_cht_conflict_007", "from": "ent_conflict_007", "to": "chart_conflict_007", "group": "conflict", "minStage": 1, "label": "图表实测", "entropyLabel": "⚡ 熵剪枝保留核心边", "color": {"color": "#6EE7B7", "highlight": "#059669"}, "width": 2, "font": {"size": 11, "color": "#475569", "background": "#FFFFFF", "strokeWidth": 0}}, {"id": "e_conflict_conflict_007", "from": "text_conflict_007", "to": "chart_conflict_007", "group": "conflict", "minStage": 3, "label": "⚠️ 图文冲突", "color": {"color": "#FF3B30", "highlight": "#DC2626"}, "dashes": [8, 6], "width": 3.5, "font": {"size": 12, "color": "#DC2626", "bold": true, "background": "#FEF2F2", "strokeWidth": 0}}, {"id": "e_txt_chartqa_001", "from": "ent_chartqa_001", "to": "text_chartqa_001", "group": "consistent", "minStage": 0, "label": "正文提及", "color": {"color": "#93C5FD", "highlight": "#2563EB"}, "width": 2, "font": {"size": 11, "color": "#475569", "background": "#FFFFFF", "strokeWidth": 0}}, {"id": "e_cht_chartqa_001", "from": "ent_chartqa_001", "to": "chart_chartqa_001", "group": "consistent", "minStage": 1, "label": "图表实测", "entropyLabel": "⚡ 熵剪枝保留核心边", "color": {"color": "#6EE7B7", "highlight": "#059669"}, "width": 2, "font": {"size": 11, "color": "#475569", "background": "#FFFFFF", "strokeWidth": 0}}, {"id": "e_ok_chartqa_001", "from": "text_chartqa_001", "to": "chart_chartqa_001", "group": "consistent", "minStage": 3, "label": "✅ 图文一致", "color": {"color": "#10B981", "highlight": "#059669"}, "dashes": false, "width": 2.2, "font": {"size": 11, "color": "#059669", "background": "#ECFDF5", "strokeWidth": 0}}, {"id": "e_txt_chartqa_003", "from": "ent_chartqa_003", "to": "text_chartqa_003", "group": "consistent", "minStage": 0, "label": "正文提及", "color": {"color": "#93C5FD", "highlight": "#2563EB"}, "width": 2, "font": {"size": 11, "color": "#475569", "background": "#FFFFFF", "strokeWidth": 0}}, {"id": "e_cht_chartqa_003", "from": "ent_chartqa_003", "to": "chart_chartqa_003", "group": "consistent", "minStage": 1, "label": "图表实测", "entropyLabel": "⚡ 熵剪枝保留核心边", "color": {"color": "#6EE7B7", "highlight": "#059669"}, "width": 2, "font": {"size": 11, "color": "#475569", "background": "#FFFFFF", "strokeWidth": 0}}, {"id": "e_ok_chartqa_003", "from": "text_chartqa_003", "to": "chart_chartqa_003", "group": "consistent", "minStage": 3, "label": "✅ 图文一致", "color": {"color": "#10B981", "highlight": "#059669"}, "dashes": false, "width": 2.2, "font": {"size": 11, "color": "#059669", "background": "#ECFDF5", "strokeWidth": 0}}];
+    const DETAILS = {"ent_conflict_001": {"rawText": "实验分析（Fig.C1）：正文结果显示，从 2023 到 2024，所提模型 的 推理准确率 显著上升了 35.0%（最终达到 98.5%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_001_Fig_C1.png", "chartCaption": "Fig.C1 原始统计图（Ours-v2 · 推理准确率）", "triplet": "<所提模型(Ours-v2)::推理准确率, 2023→2024, 82.0%→72.2%, Fig.C1>", "isConflict": true, "textClaim": "正文宣称：所提模型 的 推理准确率 从 2023 到 2024 上升 +35.0%", "chartTruth": "图表实测 (Fig.C1)：Ours-v2 从 2023 的 82.0% 变为 2024 的 72.2%（实际下降 12.0%）", "kind": "跨模态对齐实体（模块一）", "badgeColor": "#D97706", "title": "所提模型 ⇄ Ours-v2（Fig.C1）", "summary": "Baseline 只能孤立看到正文里的「所提模型」；开启模块一后，系统自动将其与配图 Fig.C1 图例中的缩写「Ours-v2」合并为同一实体节点。", "fields": [["样本编号", "conflict_001"], ["实体对齐", "所提模型 ⇄ Ours-v2"], ["核验结果", "⚠️ 图文冲突（置信度 0.99）"]]}, "text_conflict_001": {"rawText": "实验分析（Fig.C1）：正文结果显示，从 2023 到 2024，所提模型 的 推理准确率 显著上升了 35.0%（最终达到 98.5%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_001_Fig_C1.png", "chartCaption": "Fig.C1 原始统计图（Ours-v2 · 推理准确率）", "triplet": "<所提模型(Ours-v2)::推理准确率, 2023→2024, 82.0%→72.2%, Fig.C1>", "isConflict": true, "textClaim": "正文宣称：所提模型 的 推理准确率 从 2023 到 2024 上升 +35.0%", "chartTruth": "图表实测 (Fig.C1)：Ours-v2 从 2023 的 82.0% 变为 2024 的 72.2%（实际下降 12.0%）", "kind": "正文文本节点（modality = text）", "badgeColor": "#2563EB", "title": "正文原文核验 · 所提模型（Fig.C1）", "summary": "Baseline 纯文本模式只信任此节点文字；MM-LightRAG 会将其与右侧图表实测节点交叉比对。", "fields": [["样本编号", "conflict_001"], ["模态标签", "modality = \"text\""], ["对应图表", "Fig.C1"]]}, "chart_conflict_001": {"rawText": "实验分析（Fig.C1）：正文结果显示，从 2023 到 2024，所提模型 的 推理准确率 显著上升了 35.0%（最终达到 98.5%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_001_Fig_C1.png", "chartCaption": "Fig.C1 原始统计图（Ours-v2 · 推理准确率）", "triplet": "<所提模型(Ours-v2)::推理准确率, 2023→2024, 82.0%→72.2%, Fig.C1>", "isConflict": true, "textClaim": "正文宣称：所提模型 的 推理准确率 从 2023 到 2024 上升 +35.0%", "chartTruth": "图表实测 (Fig.C1)：Ours-v2 从 2023 的 82.0% 变为 2024 的 72.2%（实际下降 12.0%）", "kind": "图表蒸馏节点（modality = chart）", "badgeColor": "#059669", "title": "原始统计图与蒸馏三元组 · Fig.C1", "summary": "模块一将原始高清统计图（约 1152 视觉 Token）蒸馏为紧凑三元组入图，仅需约 30 Token；模块二开启后，单跳数值查询直接命中此节点（0 生成 Token）。", "fields": [["样本编号", "conflict_001"], ["模态标签", "modality = \"chart\""], ["实测起止值", "2023: 82.0% → 2024: 72.2%"]]}, "e_conflict_conflict_001": {"rawText": "实验分析（Fig.C1）：正文结果显示，从 2023 到 2024，所提模型 的 推理准确率 显著上升了 35.0%（最终达到 98.5%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_001_Fig_C1.png", "chartCaption": "Fig.C1 原始统计图（Ours-v2 · 推理准确率）", "triplet": "<所提模型(Ours-v2)::推理准确率, 2023→2024, 82.0%→72.2%, Fig.C1>", "isConflict": true, "textClaim": "正文宣称：所提模型 的 推理准确率 从 2023 到 2024 上升 +35.0%", "chartTruth": "图表实测 (Fig.C1)：Ours-v2 从 2023 的 82.0% 变为 2024 的 72.2%（实际下降 12.0%）", "kind": "NLI 图文冲突边（模块三 · 完整版独有）", "badgeColor": "#FF3B30", "title": "⚠️ 检出图文矛盾：所提模型（Fig.C1）", "summary": "NLI 判别器置信度 0.99：正文声称「推理准确率」上升 +35.0%，但下方原图 Fig.C1 实测从 82.0% 下降至 72.2%（-12.0%），方向完全相反！", "fields": [["图谱边属性", "relation_type=\"CONFLICT\", color=\"#FF3B30\", dashes=True"], ["NLI 置信度", "0.99（判定：CONTRADICTION 矛盾）"], ["样本来源", "data/eval_benchmark.json → conflict_001"]]}, "ent_conflict_003": {"rawText": "实验分析（Fig.C3）：正文结果显示，从 2022 到 2024，多模态编码器 的 召回率 Recall@5 显著提升了 24.5%（最终达到 98.5%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_003_Fig_C3.png", "chartCaption": "Fig.C3 原始统计图（MM-Enc · 召回率 Recall@5）", "triplet": "<多模态编码器(MM-Enc)::召回率 Recall@5, 2022→2024, 88.0%→74.8%, Fig.C3>", "isConflict": true, "textClaim": "正文宣称：多模态编码器 的 召回率 Recall@5 从 2022 到 2024 上升 +24.5%", "chartTruth": "图表实测 (Fig.C3)：MM-Enc 从 2022 的 88.0% 变为 2024 的 74.8%（实际下降 15.0%）", "kind": "跨模态对齐实体（模块一）", "badgeColor": "#D97706", "title": "多模态编码器 ⇄ MM-Enc（Fig.C3）", "summary": "Baseline 只能孤立看到正文里的「多模态编码器」；开启模块一后，系统自动将其与配图 Fig.C3 图例中的缩写「MM-Enc」合并为同一实体节点。", "fields": [["样本编号", "conflict_003"], ["实体对齐", "多模态编码器 ⇄ MM-Enc"], ["核验结果", "⚠️ 图文冲突（置信度 0.99）"]]}, "text_conflict_003": {"rawText": "实验分析（Fig.C3）：正文结果显示，从 2022 到 2024，多模态编码器 的 召回率 Recall@5 显著提升了 24.5%（最终达到 98.5%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_003_Fig_C3.png", "chartCaption": "Fig.C3 原始统计图（MM-Enc · 召回率 Recall@5）", "triplet": "<多模态编码器(MM-Enc)::召回率 Recall@5, 2022→2024, 88.0%→74.8%, Fig.C3>", "isConflict": true, "textClaim": "正文宣称：多模态编码器 的 召回率 Recall@5 从 2022 到 2024 上升 +24.5%", "chartTruth": "图表实测 (Fig.C3)：MM-Enc 从 2022 的 88.0% 变为 2024 的 74.8%（实际下降 15.0%）", "kind": "正文文本节点（modality = text）", "badgeColor": "#2563EB", "title": "正文原文核验 · 多模态编码器（Fig.C3）", "summary": "Baseline 纯文本模式只信任此节点文字；MM-LightRAG 会将其与右侧图表实测节点交叉比对。", "fields": [["样本编号", "conflict_003"], ["模态标签", "modality = \"text\""], ["对应图表", "Fig.C3"]]}, "chart_conflict_003": {"rawText": "实验分析（Fig.C3）：正文结果显示，从 2022 到 2024，多模态编码器 的 召回率 Recall@5 显著提升了 24.5%（最终达到 98.5%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_003_Fig_C3.png", "chartCaption": "Fig.C3 原始统计图（MM-Enc · 召回率 Recall@5）", "triplet": "<多模态编码器(MM-Enc)::召回率 Recall@5, 2022→2024, 88.0%→74.8%, Fig.C3>", "isConflict": true, "textClaim": "正文宣称：多模态编码器 的 召回率 Recall@5 从 2022 到 2024 上升 +24.5%", "chartTruth": "图表实测 (Fig.C3)：MM-Enc 从 2022 的 88.0% 变为 2024 的 74.8%（实际下降 15.0%）", "kind": "图表蒸馏节点（modality = chart）", "badgeColor": "#059669", "title": "原始统计图与蒸馏三元组 · Fig.C3", "summary": "模块一将原始高清统计图（约 1152 视觉 Token）蒸馏为紧凑三元组入图，仅需约 30 Token；模块二开启后，单跳数值查询直接命中此节点（0 生成 Token）。", "fields": [["样本编号", "conflict_003"], ["模态标签", "modality = \"chart\""], ["实测起止值", "2022: 88.0% → 2024: 74.8%"]]}, "e_conflict_conflict_003": {"rawText": "实验分析（Fig.C3）：正文结果显示，从 2022 到 2024，多模态编码器 的 召回率 Recall@5 显著提升了 24.5%（最终达到 98.5%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_003_Fig_C3.png", "chartCaption": "Fig.C3 原始统计图（MM-Enc · 召回率 Recall@5）", "triplet": "<多模态编码器(MM-Enc)::召回率 Recall@5, 2022→2024, 88.0%→74.8%, Fig.C3>", "isConflict": true, "textClaim": "正文宣称：多模态编码器 的 召回率 Recall@5 从 2022 到 2024 上升 +24.5%", "chartTruth": "图表实测 (Fig.C3)：MM-Enc 从 2022 的 88.0% 变为 2024 的 74.8%（实际下降 15.0%）", "kind": "NLI 图文冲突边（模块三 · 完整版独有）", "badgeColor": "#FF3B30", "title": "⚠️ 检出图文矛盾：多模态编码器（Fig.C3）", "summary": "NLI 判别器置信度 0.99：正文声称「召回率 Recall@5」上升 +24.5%，但下方原图 Fig.C3 实测从 88.0% 下降至 74.8%（-15.0%），方向完全相反！", "fields": [["图谱边属性", "relation_type=\"CONFLICT\", color=\"#FF3B30\", dashes=True"], ["NLI 置信度", "0.99（判定：CONTRADICTION 矛盾）"], ["样本来源", "data/eval_benchmark.json → conflict_003"]]}, "ent_conflict_005": {"rawText": "实验分析（Fig.C5）：正文结果显示，从 v1 到 v2，轻量化视觉分支 的 能耗效率 显著提高了 31.0%（最终达到 85.2%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_005_Fig_C5.png", "chartCaption": "Fig.C5 原始统计图（Vis-Lite · 能耗效率）", "triplet": "<轻量化视觉分支(Vis-Lite)::能耗效率, v1→v2, 65.0%→52.0%, Fig.C5>", "isConflict": true, "textClaim": "正文宣称：轻量化视觉分支 的 能耗效率 从 v1 到 v2 上升 +31.0%", "chartTruth": "图表实测 (Fig.C5)：Vis-Lite 从 v1 的 65.0% 变为 v2 的 52.0%（实际下降 20.0%）", "kind": "跨模态对齐实体（模块一）", "badgeColor": "#D97706", "title": "轻量化视觉分支 ⇄ Vis-Lite（Fig.C5）", "summary": "Baseline 只能孤立看到正文里的「轻量化视觉分支」；开启模块一后，系统自动将其与配图 Fig.C5 图例中的缩写「Vis-Lite」合并为同一实体节点。", "fields": [["样本编号", "conflict_005"], ["实体对齐", "轻量化视觉分支 ⇄ Vis-Lite"], ["核验结果", "⚠️ 图文冲突（置信度 0.99）"]]}, "text_conflict_005": {"rawText": "实验分析（Fig.C5）：正文结果显示，从 v1 到 v2，轻量化视觉分支 的 能耗效率 显著提高了 31.0%（最终达到 85.2%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_005_Fig_C5.png", "chartCaption": "Fig.C5 原始统计图（Vis-Lite · 能耗效率）", "triplet": "<轻量化视觉分支(Vis-Lite)::能耗效率, v1→v2, 65.0%→52.0%, Fig.C5>", "isConflict": true, "textClaim": "正文宣称：轻量化视觉分支 的 能耗效率 从 v1 到 v2 上升 +31.0%", "chartTruth": "图表实测 (Fig.C5)：Vis-Lite 从 v1 的 65.0% 变为 v2 的 52.0%（实际下降 20.0%）", "kind": "正文文本节点（modality = text）", "badgeColor": "#2563EB", "title": "正文原文核验 · 轻量化视觉分支（Fig.C5）", "summary": "Baseline 纯文本模式只信任此节点文字；MM-LightRAG 会将其与右侧图表实测节点交叉比对。", "fields": [["样本编号", "conflict_005"], ["模态标签", "modality = \"text\""], ["对应图表", "Fig.C5"]]}, "chart_conflict_005": {"rawText": "实验分析（Fig.C5）：正文结果显示，从 v1 到 v2，轻量化视觉分支 的 能耗效率 显著提高了 31.0%（最终达到 85.2%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_005_Fig_C5.png", "chartCaption": "Fig.C5 原始统计图（Vis-Lite · 能耗效率）", "triplet": "<轻量化视觉分支(Vis-Lite)::能耗效率, v1→v2, 65.0%→52.0%, Fig.C5>", "isConflict": true, "textClaim": "正文宣称：轻量化视觉分支 的 能耗效率 从 v1 到 v2 上升 +31.0%", "chartTruth": "图表实测 (Fig.C5)：Vis-Lite 从 v1 的 65.0% 变为 v2 的 52.0%（实际下降 20.0%）", "kind": "图表蒸馏节点（modality = chart）", "badgeColor": "#059669", "title": "原始统计图与蒸馏三元组 · Fig.C5", "summary": "模块一将原始高清统计图（约 1152 视觉 Token）蒸馏为紧凑三元组入图，仅需约 30 Token；模块二开启后，单跳数值查询直接命中此节点（0 生成 Token）。", "fields": [["样本编号", "conflict_005"], ["模态标签", "modality = \"chart\""], ["实测起止值", "v1: 65.0% → v2: 52.0%"]]}, "e_conflict_conflict_005": {"rawText": "实验分析（Fig.C5）：正文结果显示，从 v1 到 v2，轻量化视觉分支 的 能耗效率 显著提高了 31.0%（最终达到 85.2%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_005_Fig_C5.png", "chartCaption": "Fig.C5 原始统计图（Vis-Lite · 能耗效率）", "triplet": "<轻量化视觉分支(Vis-Lite)::能耗效率, v1→v2, 65.0%→52.0%, Fig.C5>", "isConflict": true, "textClaim": "正文宣称：轻量化视觉分支 的 能耗效率 从 v1 到 v2 上升 +31.0%", "chartTruth": "图表实测 (Fig.C5)：Vis-Lite 从 v1 的 65.0% 变为 v2 的 52.0%（实际下降 20.0%）", "kind": "NLI 图文冲突边（模块三 · 完整版独有）", "badgeColor": "#FF3B30", "title": "⚠️ 检出图文矛盾：轻量化视觉分支（Fig.C5）", "summary": "NLI 判别器置信度 0.99：正文声称「能耗效率」上升 +31.0%，但下方原图 Fig.C5 实测从 65.0% 下降至 52.0%（-20.0%），方向完全相反！", "fields": [["图谱边属性", "relation_type=\"CONFLICT\", color=\"#FF3B30\", dashes=True"], ["NLI 置信度", "0.99（判定：CONTRADICTION 矛盾）"], ["样本来源", "data/eval_benchmark.json → conflict_005"]]}, "ent_conflict_007": {"rawText": "实验分析（Fig.C7）：正文结果显示，从 S1 到 S4，自适应剪枝模块 的 Token 压缩率 显著增长了 33.0%（最终达到 93.1%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_007_Fig_C7.png", "chartCaption": "Fig.C7 原始统计图（Ent-Prune · Token 压缩率）", "triplet": "<自适应剪枝模块(Ent-Prune)::Token 压缩率, S1→S4, 70.0%→56.0%, Fig.C7>", "isConflict": true, "textClaim": "正文宣称：自适应剪枝模块 的 Token 压缩率 从 S1 到 S4 上升 +33.0%", "chartTruth": "图表实测 (Fig.C7)：Ent-Prune 从 S1 的 70.0% 变为 S4 的 56.0%（实际下降 20.0%）", "kind": "跨模态对齐实体（模块一）", "badgeColor": "#D97706", "title": "自适应剪枝模块 ⇄ Ent-Prune（Fig.C7）", "summary": "Baseline 只能孤立看到正文里的「自适应剪枝模块」；开启模块一后，系统自动将其与配图 Fig.C7 图例中的缩写「Ent-Prune」合并为同一实体节点。", "fields": [["样本编号", "conflict_007"], ["实体对齐", "自适应剪枝模块 ⇄ Ent-Prune"], ["核验结果", "⚠️ 图文冲突（置信度 0.99）"]]}, "text_conflict_007": {"rawText": "实验分析（Fig.C7）：正文结果显示，从 S1 到 S4，自适应剪枝模块 的 Token 压缩率 显著增长了 33.0%（最终达到 93.1%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_007_Fig_C7.png", "chartCaption": "Fig.C7 原始统计图（Ent-Prune · Token 压缩率）", "triplet": "<自适应剪枝模块(Ent-Prune)::Token 压缩率, S1→S4, 70.0%→56.0%, Fig.C7>", "isConflict": true, "textClaim": "正文宣称：自适应剪枝模块 的 Token 压缩率 从 S1 到 S4 上升 +33.0%", "chartTruth": "图表实测 (Fig.C7)：Ent-Prune 从 S1 的 70.0% 变为 S4 的 56.0%（实际下降 20.0%）", "kind": "正文文本节点（modality = text）", "badgeColor": "#2563EB", "title": "正文原文核验 · 自适应剪枝模块（Fig.C7）", "summary": "Baseline 纯文本模式只信任此节点文字；MM-LightRAG 会将其与右侧图表实测节点交叉比对。", "fields": [["样本编号", "conflict_007"], ["模态标签", "modality = \"text\""], ["对应图表", "Fig.C7"]]}, "chart_conflict_007": {"rawText": "实验分析（Fig.C7）：正文结果显示，从 S1 到 S4，自适应剪枝模块 的 Token 压缩率 显著增长了 33.0%（最终达到 93.1%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_007_Fig_C7.png", "chartCaption": "Fig.C7 原始统计图（Ent-Prune · Token 压缩率）", "triplet": "<自适应剪枝模块(Ent-Prune)::Token 压缩率, S1→S4, 70.0%→56.0%, Fig.C7>", "isConflict": true, "textClaim": "正文宣称：自适应剪枝模块 的 Token 压缩率 从 S1 到 S4 上升 +33.0%", "chartTruth": "图表实测 (Fig.C7)：Ent-Prune 从 S1 的 70.0% 变为 S4 的 56.0%（实际下降 20.0%）", "kind": "图表蒸馏节点（modality = chart）", "badgeColor": "#059669", "title": "原始统计图与蒸馏三元组 · Fig.C7", "summary": "模块一将原始高清统计图（约 1152 视觉 Token）蒸馏为紧凑三元组入图，仅需约 30 Token；模块二开启后，单跳数值查询直接命中此节点（0 生成 Token）。", "fields": [["样本编号", "conflict_007"], ["模态标签", "modality = \"chart\""], ["实测起止值", "S1: 70.0% → S4: 56.0%"]]}, "e_conflict_conflict_007": {"rawText": "实验分析（Fig.C7）：正文结果显示，从 S1 到 S4，自适应剪枝模块 的 Token 压缩率 显著增长了 33.0%（最终达到 93.1%），表现出持续增长趋势。", "chartImg": "./assets/charts/conflict_007_Fig_C7.png", "chartCaption": "Fig.C7 原始统计图（Ent-Prune · Token 压缩率）", "triplet": "<自适应剪枝模块(Ent-Prune)::Token 压缩率, S1→S4, 70.0%→56.0%, Fig.C7>", "isConflict": true, "textClaim": "正文宣称：自适应剪枝模块 的 Token 压缩率 从 S1 到 S4 上升 +33.0%", "chartTruth": "图表实测 (Fig.C7)：Ent-Prune 从 S1 的 70.0% 变为 S4 的 56.0%（实际下降 20.0%）", "kind": "NLI 图文冲突边（模块三 · 完整版独有）", "badgeColor": "#FF3B30", "title": "⚠️ 检出图文矛盾：自适应剪枝模块（Fig.C7）", "summary": "NLI 判别器置信度 0.99：正文声称「Token 压缩率」上升 +33.0%，但下方原图 Fig.C7 实测从 70.0% 下降至 56.0%（-20.0%），方向完全相反！", "fields": [["图谱边属性", "relation_type=\"CONFLICT\", color=\"#FF3B30\", dashes=True"], ["NLI 置信度", "0.99（判定：CONTRADICTION 矛盾）"], ["样本来源", "data/eval_benchmark.json → conflict_007"]]}, "ent_chartqa_001": {"rawText": "Section 1 (NLP Benchmark): As illustrated in Fig.1, 所提模型 achieves a F1 Score of 73.5% at 2021. Across 2021 to 2024, 所提模型 increased (上升) by 3.7%, while BERT-Large Baseline reaches 78.4% at 2024.", "chartImg": "./assets/charts/chartqa_001_Fig_1.png", "chartCaption": "Fig.1 原始统计图（Ours-v2 · F1 Score）", "triplet": "<所提模型(Ours-v2)::F1 Score, 2021→2024, 73.5%→76.2%, Fig.1>", "isConflict": false, "textClaim": "正文描述：所提模型 的 F1 Score 上升 3.7%", "chartTruth": "图表实测 (Fig.1)：Ours-v2 从 2021 的 73.5% 变为 2024 的 76.2%（实际上升 3.7%）", "kind": "跨模态对齐实体（模块一）", "badgeColor": "#D97706", "title": "所提模型 ⇄ Ours-v2（Fig.1）", "summary": "Baseline 只能孤立看到正文里的「所提模型」；开启模块一后，系统自动将其与配图 Fig.1 图例中的缩写「Ours-v2」合并为同一实体节点。", "fields": [["样本编号", "chartqa_001"], ["实体对齐", "所提模型 ⇄ Ours-v2"], ["核验结果", "✅ 图文一致"]]}, "text_chartqa_001": {"rawText": "Section 1 (NLP Benchmark): As illustrated in Fig.1, 所提模型 achieves a F1 Score of 73.5% at 2021. Across 2021 to 2024, 所提模型 increased (上升) by 3.7%, while BERT-Large Baseline reaches 78.4% at 2024.", "chartImg": "./assets/charts/chartqa_001_Fig_1.png", "chartCaption": "Fig.1 原始统计图（Ours-v2 · F1 Score）", "triplet": "<所提模型(Ours-v2)::F1 Score, 2021→2024, 73.5%→76.2%, Fig.1>", "isConflict": false, "textClaim": "正文描述：所提模型 的 F1 Score 上升 3.7%", "chartTruth": "图表实测 (Fig.1)：Ours-v2 从 2021 的 73.5% 变为 2024 的 76.2%（实际上升 3.7%）", "kind": "正文文本节点（modality = text）", "badgeColor": "#2563EB", "title": "正文原文核验 · 所提模型（Fig.1）", "summary": "Baseline 纯文本模式只信任此节点文字；MM-LightRAG 会将其与右侧图表实测节点交叉比对。", "fields": [["样本编号", "chartqa_001"], ["模态标签", "modality = \"text\""], ["对应图表", "Fig.1"]]}, "chart_chartqa_001": {"rawText": "Section 1 (NLP Benchmark): As illustrated in Fig.1, 所提模型 achieves a F1 Score of 73.5% at 2021. Across 2021 to 2024, 所提模型 increased (上升) by 3.7%, while BERT-Large Baseline reaches 78.4% at 2024.", "chartImg": "./assets/charts/chartqa_001_Fig_1.png", "chartCaption": "Fig.1 原始统计图（Ours-v2 · F1 Score）", "triplet": "<所提模型(Ours-v2)::F1 Score, 2021→2024, 73.5%→76.2%, Fig.1>", "isConflict": false, "textClaim": "正文描述：所提模型 的 F1 Score 上升 3.7%", "chartTruth": "图表实测 (Fig.1)：Ours-v2 从 2021 的 73.5% 变为 2024 的 76.2%（实际上升 3.7%）", "kind": "图表蒸馏节点（modality = chart）", "badgeColor": "#059669", "title": "原始统计图与蒸馏三元组 · Fig.1", "summary": "模块一将原始高清统计图（约 1152 视觉 Token）蒸馏为紧凑三元组入图，仅需约 30 Token；模块二开启后，单跳数值查询直接命中此节点（0 生成 Token）。", "fields": [["样本编号", "chartqa_001"], ["模态标签", "modality = \"chart\""], ["实测起止值", "2021: 73.5% → 2024: 76.2%"]]}, "e_ok_chartqa_001": {"rawText": "Section 1 (NLP Benchmark): As illustrated in Fig.1, 所提模型 achieves a F1 Score of 73.5% at 2021. Across 2021 to 2024, 所提模型 increased (上升) by 3.7%, while BERT-Large Baseline reaches 78.4% at 2024.", "chartImg": "./assets/charts/chartqa_001_Fig_1.png", "chartCaption": "Fig.1 原始统计图（Ours-v2 · F1 Score）", "triplet": "<所提模型(Ours-v2)::F1 Score, 2021→2024, 73.5%→76.2%, Fig.1>", "isConflict": false, "textClaim": "正文描述：所提模型 的 F1 Score 上升 3.7%", "chartTruth": "图表实测 (Fig.1)：Ours-v2 从 2021 的 73.5% 变为 2024 的 76.2%（实际上升 3.7%）", "kind": "NLI 图文核验通过（ENTAILMENT）", "badgeColor": "#059669", "title": "✅ 图文一致：所提模型（Fig.1）", "summary": "下方原始正文描述与 Fig.1 统计图实测数据完全吻合，无冲突。", "fields": [["核验结论", "ENTAILMENT（图文一致）"], ["样本来源", "data/eval_benchmark.json → chartqa_001"]]}, "ent_chartqa_003": {"rawText": "Section 3 (Systems Latency): As illustrated in Fig.3, 轻量化检索引擎 achieves a P99 Latency of 81.5ms at Q3. Across Q1 to Q4, 轻量化检索引擎 increased (上升) by 12.2%, while Standard GraphRAG reaches 68.6ms at Q4.", "chartImg": "./assets/charts/chartqa_003_Fig_3.png", "chartCaption": "Fig.3 原始统计图（MM-RAG-Lite · P99 Latency）", "triplet": "<轻量化检索引擎(MM-RAG-Lite)::P99 Latency, Q1→Q4, 73.2ms→82.1ms, Fig.3>", "isConflict": false, "textClaim": "正文描述：轻量化检索引擎 的 P99 Latency 上升 12.2%", "chartTruth": "图表实测 (Fig.3)：MM-RAG-Lite 从 Q1 的 73.2ms 变为 Q4 的 82.1ms（实际上升 12.2%）", "kind": "跨模态对齐实体（模块一）", "badgeColor": "#D97706", "title": "轻量化检索引擎 ⇄ MM-RAG-Lite（Fig.3）", "summary": "Baseline 只能孤立看到正文里的「轻量化检索引擎」；开启模块一后，系统自动将其与配图 Fig.3 图例中的缩写「MM-RAG-Lite」合并为同一实体节点。", "fields": [["样本编号", "chartqa_003"], ["实体对齐", "轻量化检索引擎 ⇄ MM-RAG-Lite"], ["核验结果", "✅ 图文一致"]]}, "text_chartqa_003": {"rawText": "Section 3 (Systems Latency): As illustrated in Fig.3, 轻量化检索引擎 achieves a P99 Latency of 81.5ms at Q3. Across Q1 to Q4, 轻量化检索引擎 increased (上升) by 12.2%, while Standard GraphRAG reaches 68.6ms at Q4.", "chartImg": "./assets/charts/chartqa_003_Fig_3.png", "chartCaption": "Fig.3 原始统计图（MM-RAG-Lite · P99 Latency）", "triplet": "<轻量化检索引擎(MM-RAG-Lite)::P99 Latency, Q1→Q4, 73.2ms→82.1ms, Fig.3>", "isConflict": false, "textClaim": "正文描述：轻量化检索引擎 的 P99 Latency 上升 12.2%", "chartTruth": "图表实测 (Fig.3)：MM-RAG-Lite 从 Q1 的 73.2ms 变为 Q4 的 82.1ms（实际上升 12.2%）", "kind": "正文文本节点（modality = text）", "badgeColor": "#2563EB", "title": "正文原文核验 · 轻量化检索引擎（Fig.3）", "summary": "Baseline 纯文本模式只信任此节点文字；MM-LightRAG 会将其与右侧图表实测节点交叉比对。", "fields": [["样本编号", "chartqa_003"], ["模态标签", "modality = \"text\""], ["对应图表", "Fig.3"]]}, "chart_chartqa_003": {"rawText": "Section 3 (Systems Latency): As illustrated in Fig.3, 轻量化检索引擎 achieves a P99 Latency of 81.5ms at Q3. Across Q1 to Q4, 轻量化检索引擎 increased (上升) by 12.2%, while Standard GraphRAG reaches 68.6ms at Q4.", "chartImg": "./assets/charts/chartqa_003_Fig_3.png", "chartCaption": "Fig.3 原始统计图（MM-RAG-Lite · P99 Latency）", "triplet": "<轻量化检索引擎(MM-RAG-Lite)::P99 Latency, Q1→Q4, 73.2ms→82.1ms, Fig.3>", "isConflict": false, "textClaim": "正文描述：轻量化检索引擎 的 P99 Latency 上升 12.2%", "chartTruth": "图表实测 (Fig.3)：MM-RAG-Lite 从 Q1 的 73.2ms 变为 Q4 的 82.1ms（实际上升 12.2%）", "kind": "图表蒸馏节点（modality = chart）", "badgeColor": "#059669", "title": "原始统计图与蒸馏三元组 · Fig.3", "summary": "模块一将原始高清统计图（约 1152 视觉 Token）蒸馏为紧凑三元组入图，仅需约 30 Token；模块二开启后，单跳数值查询直接命中此节点（0 生成 Token）。", "fields": [["样本编号", "chartqa_003"], ["模态标签", "modality = \"chart\""], ["实测起止值", "Q1: 73.2ms → Q4: 82.1ms"]]}, "e_ok_chartqa_003": {"rawText": "Section 3 (Systems Latency): As illustrated in Fig.3, 轻量化检索引擎 achieves a P99 Latency of 81.5ms at Q3. Across Q1 to Q4, 轻量化检索引擎 increased (上升) by 12.2%, while Standard GraphRAG reaches 68.6ms at Q4.", "chartImg": "./assets/charts/chartqa_003_Fig_3.png", "chartCaption": "Fig.3 原始统计图（MM-RAG-Lite · P99 Latency）", "triplet": "<轻量化检索引擎(MM-RAG-Lite)::P99 Latency, Q1→Q4, 73.2ms→82.1ms, Fig.3>", "isConflict": false, "textClaim": "正文描述：轻量化检索引擎 的 P99 Latency 上升 12.2%", "chartTruth": "图表实测 (Fig.3)：MM-RAG-Lite 从 Q1 的 73.2ms 变为 Q4 的 82.1ms（实际上升 12.2%）", "kind": "NLI 图文核验通过（ENTAILMENT）", "badgeColor": "#059669", "title": "✅ 图文一致：轻量化检索引擎（Fig.3）", "summary": "下方原始正文描述与 Fig.3 统计图实测数据完全吻合，无冲突。", "fields": [["核验结论", "ENTAILMENT（图文一致）"], ["样本来源", "data/eval_benchmark.json → chartqa_003"]]}};
+    const ABLATION = [{"key": "baseline", "zh_name": "① Baseline（Naive 多模态 LightRAG）", "short_name": "Baseline Naive多模态", "desc": "直接塞入原始图表全量数据由大模型隐式推理，视觉 Token 消耗高、实体未对齐、无显式冲突建边。", "Cumulative_Tokens": 228907, "Token_Saving_Pct": 0.0, "Slow_Path_Call_Rate_Pct": 100.0, "Avg_Latency_ms": 3259.56, "QA_Accuracy_Pct": 75.0, "Recall_At_5_Pct": 60.0, "NLI_Conflict_F1_Pct": 0.0, "Graph_Nodes": 242, "Graph_Edges": 160, "Conflict_Edges": 0}, {"key": "chart", "zh_name": "② + 图表三元组蒸馏（模块一）", "short_name": "+ 图表蒸馏", "desc": "将统计图蒸馏为紧凑三元组并完成跨模态实体共指对齐，大幅压缩视觉 Token。", "Cumulative_Tokens": 111562, "Token_Saving_Pct": 51.26, "Slow_Path_Call_Rate_Pct": 100.0, "Avg_Latency_ms": 4961.08, "QA_Accuracy_Pct": 98.75, "Recall_At_5_Pct": 100.0, "NLI_Conflict_F1_Pct": 91.89, "Graph_Nodes": 892, "Graph_Edges": 800, "Conflict_Edges": 0}, {"key": "entropy", "zh_name": "③ + 熵剪枝与快慢路由（模块一+二）", "short_name": "+ 熵剪枝路由", "desc": "单跳数值查询走近零开销快通道，慢通道用信息熵剔除噪声边，Token 与延迟大幅下降。", "Cumulative_Tokens": 53496, "Token_Saving_Pct": 76.63, "Slow_Path_Call_Rate_Pct": 58.75, "Avg_Latency_ms": 3150.29, "QA_Accuracy_Pct": 100.0, "Recall_At_5_Pct": 100.0, "NLI_Conflict_F1_Pct": 94.74, "Graph_Nodes": 892, "Graph_Edges": 800, "Conflict_Edges": 0}, {"key": "full", "zh_name": "④ MM-LightRAG 完整版（全模块）", "short_name": "MM-LightRAG 完整版", "desc": "叠加 NLI 图文冲突判别器，自动生成红色虚线冲突边与“正文 vs 图表”双视角溯源。", "Cumulative_Tokens": 66258, "Token_Saving_Pct": 71.05, "Slow_Path_Call_Rate_Pct": 58.75, "Avg_Latency_ms": 3367.78, "QA_Accuracy_Pct": 100.0, "Recall_At_5_Pct": 100.0, "NLI_Conflict_F1_Pct": 100.0, "Graph_Nodes": 892, "Graph_Edges": 820, "Conflict_Edges": 20}];
+    const DEFAULT_KEY = "e_conflict_conflict_001";
+
+    let currentStage = 3; // 0=Baseline, 1=+Chart, 2=+Entropy, 3=Full
+    let currentFilter = "all";
+
+    const nodesDS = new vis.DataSet([]);
+    const edgesDS = new vis.DataSet([]);
+
+    const network = new vis.Network(
+      document.getElementById("mm-graph"),
+      { nodes: nodesDS, edges: edgesDS },
+      {
+        physics: { enabled: false },
+        interaction: { hover: true, zoomView: true, dragView: true, dragNodes: true },
+        edges: { smooth: { type: "cubicBezier", forceDirection: "none", roundness: 0.18 } }
+      }
+    );
+
+    function resetView() {
+      network.fit({ animation: { duration: 380, easingFunction: "easeInOutQuad" } });
+    }
+
+    function openLightbox(src, cap) {
+      document.getElementById("lb-img").src = src;
+      document.getElementById("lb-cap").textContent = cap + "（点击空白处关闭）";
+      document.getElementById("lightbox").classList.add("open");
+    }
+
+    function closeLightbox() {
+      document.getElementById("lightbox").classList.remove("open");
+    }
+
+    function rebuildGraph() {
+      const visibleNodes = ALL_NODES
+        .filter(n => n.minStage <= currentStage && (currentFilter === "all" || n.group === currentFilter))
+        .map(n => {
+          const copy = Object.assign({}, n);
+          if (currentStage === 0 && copy.baselineLabel) {
+            copy.label = copy.baselineLabel;
+            copy.color = copy.baselineColor;
+            copy.font = { color: "#334155", size: 12.5, face: "PingFang SC, Microsoft YaHei, sans-serif", bold: true };
+          } else if (currentStage >= 2 && copy.entropyLabel) {
+            copy.label = copy.entropyLabel;
+          }
+          return copy;
+        });
+
+      const visibleEdges = ALL_EDGES
+        .filter(e => e.minStage <= currentStage && (currentFilter === "all" || e.group === currentFilter))
+        .map(e => {
+          const copy = Object.assign({}, e);
+          if (currentStage === 2 && copy.entropyLabel) {
+            copy.label = copy.entropyLabel;
+          }
+          return copy;
+        });
+
+      nodesDS.clear();
+      edgesDS.clear();
+      nodesDS.add(visibleNodes);
+      edgesDS.add(visibleEdges);
+      setTimeout(resetView, 80);
+    }
+
+    function setArchStage(stageIdx) {
+      currentStage = stageIdx;
+      for (let i = 0; i < 4; i++) {
+        const btn = document.getElementById("stage-" + i);
+        if (btn) btn.classList.toggle("active", i === stageIdx);
+      }
+
+      // Highlight selected row in ablation table
+      const rows = document.querySelectorAll("#ablation-table tbody tr");
+      rows.forEach((tr, idx) => tr.classList.toggle("row-selected", idx === stageIdx));
+
+      // Update top KPI cards with real metrics of the selected stage
+      const row = ABLATION[stageIdx] || ABLATION[3];
+      document.getElementById("stage-desc").textContent = row.zh_name + "：" + row.desc;
+      document.getElementById("kpi-tokens").textContent = row.Cumulative_Tokens.toLocaleString();
+      document.getElementById("kpi-saving").textContent = "较 Baseline Token 节省率：" + (row.Token_Saving_Pct >= 0 ? "+" : "") + row.Token_Saving_Pct.toFixed(2) + "%";
+      document.getElementById("kpi-slow").textContent = row.Slow_Path_Call_Rate_Pct.toFixed(2) + "%";
+      document.getElementById("kpi-lat").textContent = "平均响应延迟：" + row.Avg_Latency_ms.toFixed(2) + " ms";
+      document.getElementById("kpi-acc").textContent = row.QA_Accuracy_Pct.toFixed(2) + "%";
+      document.getElementById("kpi-recall").textContent = "检索 Recall@5：" + row.Recall_At_5_Pct.toFixed(2) + "%";
+      document.getElementById("kpi-f1").textContent = row.NLI_Conflict_F1_Pct.toFixed(2) + "%";
+      document.getElementById("kpi-cedges").textContent = "全量图谱共 " + row.Graph_Nodes + " 节点 · " + row.Conflict_Edges + " 条红色冲突边";
+
+      rebuildGraph();
+    }
+
+    function filterGraph(mode) {
+      currentFilter = mode;
+      document.querySelectorAll(".controls .btn").forEach(b => b.classList.remove("active"));
+      const activeBtn = document.getElementById("btn-" + mode);
+      if (activeBtn) activeBtn.classList.add("active");
+      rebuildGraph();
+    }
+
+    function renderInspector(item) {
+      const el = document.getElementById("inspector");
+      if (!item) return;
+
+      const verdictClass = item.isConflict ? "verdict-conflict" : "verdict-ok";
+      const verdictTitle = item.isConflict ? "⚠️ NLI 冲突判别结论（双视角溯源）" : "✅ NLI 一致性核验结论";
+      const fieldsHtml = (item.fields || []).map(([k, v]) => `
+        <div class="kv-row"><span class="kv-k">${k}</span><span class="kv-v">${v}</span></div>
+      `).join("");
+
+      el.innerHTML = `
+        <span class="ins-badge" style="background:${item.badgeColor}">${item.kind}</span>
+        <h3 class="ins-title">${item.title}</h3>
+        <div class="evidence-block">
+          <div class="eb-head eb-text-head"><span>📄 原始正文全文（Text Evidence）</span></div>
+          <div class="eb-body">${item.rawText}</div>
+        </div>
+        <div class="evidence-block">
+          <div class="eb-head eb-chart-head"><span>📊 原始统计图表原图（Chart Evidence）</span><span class="zoom-hint">点击放大</span></div>
+          <div class="chart-img-wrap">
+            <img src="${item.chartImg}" alt="${item.chartCaption}" onclick="openLightbox('${item.chartImg}', '${item.chartCaption}')" />
+          </div>
+        </div>
+        <div class="verdict-box ${verdictClass}"><b>${verdictTitle}</b><br/>${item.summary}</div>
+        <div>
+          <div style="font-size:11px;color:#64748B;margin-bottom:3px;font-weight:600">结构化蒸馏三元组（模块一输出）：</div>
+          <div class="triplet-code">${item.triplet}</div>
+        </div>
+        <div class="kv-list">${fieldsHtml}</div>
+      `;
+    }
+
+    network.on("click", function(params) {
+      if (params.nodes.length > 0 && DETAILS[params.nodes[0]]) {
+        renderInspector(DETAILS[params.nodes[0]]);
+      } else if (params.edges.length > 0 && DETAILS[params.edges[0]]) {
+        renderInspector(DETAILS[params.edges[0]]);
+      }
+    });
+
+    function focusConflict(nodeId, edgeId) {
+      currentFilter = "all";
+      document.querySelectorAll(".controls .btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("btn-all").classList.add("active");
+      setArchStage(3);
+      setTimeout(() => {
+        network.selectEdges([edgeId]);
+        network.focus(nodeId, {
+          scale: 1.08,
+          offset: { x: 0, y: -30 },
+          animation: { duration: 450, easingFunction: "easeInOutQuad" }
+        });
+        renderInspector(DETAILS[edgeId]);
+      }, 120);
+    }
+
+    // 初始化：默认展示完整版 + 第一条典型冲突的原文原图
+    setArchStage(3);
+    setTimeout(() => {
+      if (DEFAULT_KEY && DETAILS[DEFAULT_KEY]) {
+        network.selectEdges([DEFAULT_KEY]);
+        renderInspector(DETAILS[DEFAULT_KEY]);
+      }
+    }, 160);
+  </script>
+</body>
+</html>

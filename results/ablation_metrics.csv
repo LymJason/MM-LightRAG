@@ -1,0 +1,5 @@
+Config,Cumulative_Tokens,Index_Tokens,Query_Tokens,Token_Saving_Pct,Slow_Path_Call_Rate_Pct,Avg_Latency_ms,QA_Accuracy_Pct,Recall_At_5_Pct,NLI_Conflict_F1_Pct,NLI_Overall_F1_Pct,NLI_Precision_Pct,NLI_Recall_Pct,Graph_Nodes,Graph_Edges,Conflict_Edges
+Baseline (Naive Multimodal LightRAG),228907,112720,116187,0.0,100.0,3259.56,75.0,60.0,0.0,0.0,0.0,0.0,242,160,0
++ Chart Distillation,111562,33326,78236,51.26,100.0,4961.08,98.75,100.0,91.89,91.89,100.0,85.0,892,800,0
++ Entropy Pruning,53496,33326,20170,76.63,58.75,3150.29,100.0,100.0,94.74,94.74,100.0,90.0,892,800,0
+MM-LightRAG (Full),66258,33326,32932,71.05,58.75,3367.78,100.0,100.0,100.0,100.0,100.0,100.0,892,820,20
